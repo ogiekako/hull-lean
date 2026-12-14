@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "Please cite the revision of this formalization used in your work."
+type: software
+title: "Minimizing the Convex Hull of a Polygon Packing — Lean 4 formalization"
+authors:
+  - family-names: Kamata
+    given-names: Tonan
+    orcid: "https://orcid.org/0009-0001-9786-9751"
+  - family-names: Oka
+    given-names: Keigo
+    orcid: "https://orcid.org/0009-0007-8119-9267"
+  - family-names: Uno
+    given-names: Yushi
+license: Apache-2.0
+repository-code: "https://github.com/ogiekako/hull-lean"
