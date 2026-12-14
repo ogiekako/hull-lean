@@ -11,7 +11,10 @@ fi
 test "$(git -C "$conn" rev-parse HEAD)" = "$pin"
 git -C "$conn" diff --quiet HEAD --
 cmp lean-toolchain "$conn/lean-toolchain"
-(cd "$conn" && lake exe cache get)
+stage=${HULL_STAGE:-all}
+if [[ "$stage" == all || "$stage" == deps ]]; then
+  (cd "$conn" && lake exe cache get)
+fi
 # --replay: after compiling, replay every constant behind the listed modules through the kernel
 # (leanchecker --fresh). This also covers conn-lean, schoenflies-lean and Mathlib. The default run does it.
 replay=0
@@ -21,7 +24,10 @@ if [[ ${1-} == --replay ]]; then
 fi
 if ! (( $# )); then
   replay=1
-  (cd "$conn" && lake build ConnLean.Section6TM ConnLean.Section6Convex)
+  if [[ "$stage" == all || "$stage" == deps ]]; then
+    (cd "$conn" && lake build ConnLean.Section6TM ConnLean.Section6Convex)
+    if [[ "$stage" == deps ]]; then exit 0; fi
+  fi
   set -- Hull Budget Classification Area Perimeter Container Edges Faces Support Triangle Fan \
     Sweep Certificate Indexed Algebra Coordinates EdgeFormula MotionFormula Formula Prepare \
     SparseTM ContextTM TermTM LogicTM PointTM InputTM AddressTM EdgeTM SeparationTM Upper Pockets Projection Rigidity CutArea FreeCut FixedCut CutPockets CutAssembly \
@@ -95,7 +101,14 @@ fi
 deps=$(cd "$conn" && lake env printenv LEAN_PATH)
 export LEAN_PATH="$PWD/.build:$deps"
 mkdir -p .build
+case "$stage" in
+  all|1|2|3|4|5|6|replay) ;;
+  *) echo "Invalid stage: $stage" >&2; exit 1 ;;
+esac
+index=0
 for module in "$@"; do
+  index=$((index+1))
+  if [[ "$stage" != all && "$stage" != "$((1+(index-1)/100))" ]]; then continue; fi
   echo "Lean  $module"
   # Vendored modules such as NPComplete.CookLevin.TM0 live in NPComplete/CookLevin/TM0.lean.
   path=${module//.//}
@@ -105,6 +118,7 @@ for module in "$@"; do
     exit 1
   fi
 done
+if [[ "$stage" != all && "$stage" != replay ]]; then exit 0; fi
 if (( replay )); then
   main_mods=()
   core_mods=()
@@ -129,7 +143,7 @@ if (( replay )); then
   echo "Replay  ok"
 fi
 
-if [[ -f .build/Per/PerTM.olean ]]; then
+if [[ "$stage" == replay || -f .build/Per/PerTM.olean ]]; then
   printf 'import Per.PerTM\n#check Hull.classification\n#print axioms Hull.classification\n' >.build/Audit.lean
   lean .build/Audit.lean | tee .build/audit.log
   grep -F "Hull.classification' depends on axioms: [propext, Classical.choice, Quot.sound]" .build/audit.log

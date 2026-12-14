@@ -14,4 +14,39 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: bash check.sh
+      - name: Free space for Lean, mathlib and replay on the hosted runner
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Fetch mathlib and build pinned conn-lean
+        run: HULL_STAGE=deps bash check.sh
+      - name: Check modules 1–100
+        run: |
+          df -h /
+          HULL_STAGE=1 bash check.sh
+      - name: Check modules 101–200
+        run: |
+          df -h /
+          HULL_STAGE=2 bash check.sh
+      - name: Check modules 201–300
+        run: |
+          df -h /
+          HULL_STAGE=3 bash check.sh
+      - name: Check modules 301–400
+        run: |
+          df -h /
+          HULL_STAGE=4 bash check.sh
+      - name: Check modules 401–500
+        run: |
+          df -h /
+          HULL_STAGE=5 bash check.sh
+      - name: Check modules 501–538
+        run: |
+          df -h /
+          HULL_STAGE=6 bash check.sh
+      - name: Fresh kernel replay and classification axiom audit
+        run: HULL_STAGE=replay bash check.sh
+      - name: Report runner resources
+        if: always()
+        run: df -h / && free -h
