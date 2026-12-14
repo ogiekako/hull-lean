@@ -1,5 +1,8 @@
 name: Lean verification
-on: [push, pull_request, workflow_dispatch]
+on: [push, pull_request]
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -29,48 +32,30 @@ jobs:
           fi
           free -h
           df -h /
-      - name: Fetch mathlib and build pinned conn-lean
+      - name: Check out pinned dependencies and fetch mathlib
         env:
           LEAN_NUM_THREADS: "2"
+        run: HULL_STAGE=prepare bash check.sh
+      - name: Cache conn-lean build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .deps/conn-lean/.lake/build
+          key: conn-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'conn-revision') }}
+      - name: Build pinned conn-lean
+        env:
+          LEAN_NUM_THREADS: "2"
+        run: HULL_STAGE=conn bash check.sh
+      - name: Cache Hull modules for identical inputs
+        id: hull
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .build
+          key: hull-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'conn-revision', 'check.sh', '**/*.lean', '!.deps/**', '!.build/**') }}
+      - name: Build all Hull modules
+        if: steps.hull.outputs.cache-hit != 'true'
         run: |
-          (
-            while true; do
-              date -u
-              free -h
-              df -h /
-              ps -C lean -o pid,rss,etime,comm --sort=-rss | head || true
-              sleep 60
-            done
-          ) &
-          monitor=$!
-          trap 'kill "$monitor" 2>/dev/null || true' EXIT
-          HULL_STAGE=deps bash check.sh
-      - name: Check modules 1–100
-        run: |
-          df -h /
-          HULL_STAGE=1 bash check.sh
-      - name: Check modules 101–200
-        run: |
-          df -h /
-          HULL_STAGE=2 bash check.sh
-      - name: Check modules 201–300
-        run: |
-          df -h /
-          HULL_STAGE=3 bash check.sh
-      - name: Check modules 301–400
-        run: |
-          df -h /
-          HULL_STAGE=4 bash check.sh
-      - name: Check modules 401–500
-        run: |
-          df -h /
-          HULL_STAGE=5 bash check.sh
-      - name: Check modules 501–538
-        run: |
-          df -h /
-          HULL_STAGE=6 bash check.sh
-      - name: Fresh kernel replay and classification axiom audit
-        run: HULL_STAGE=replay bash check.sh
-      - name: Report runner resources
-        if: always()
-        run: df -h / && free -h
+          for stage in {1..6}; do
+            HULL_STAGE="$stage" bash check.sh
+          done
+      - name: Check classification and audit its axioms
+        run: HULL_STAGE=audit bash check.sh

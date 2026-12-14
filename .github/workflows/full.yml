@@ -1,0 +1,79 @@
+name: Full Lean verification
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install elan
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Free space for Lean, mathlib and replay on the hosted runner
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Reserve swap space when available
+        run: |
+          if (( $(df -Pk / | awk 'NR==2 {print $4}') > 33554432 )); then
+            sudo fallocate -l 8G /hull.swap
+            sudo chmod 600 /hull.swap
+            sudo mkswap /hull.swap
+            sudo swapon /hull.swap || sudo rm -f /hull.swap
+          fi
+          free -h
+          df -h /
+      - name: Fetch mathlib and build pinned conn-lean
+        env:
+          LEAN_NUM_THREADS: "2"
+        run: |
+          (
+            while true; do
+              date -u
+              free -h
+              df -h /
+              ps -C lean -o pid,rss,etime,comm --sort=-rss | head || true
+              sleep 60
+            done
+          ) &
+          monitor=$!
+          trap 'kill "$monitor" 2>/dev/null || true' EXIT
+          HULL_STAGE=deps bash check.sh
+      - name: Check modules 1–100
+        run: |
+          df -h /
+          HULL_STAGE=1 bash check.sh
+      - name: Check modules 101–200
+        run: |
+          df -h /
+          HULL_STAGE=2 bash check.sh
+      - name: Check modules 201–300
+        run: |
+          df -h /
+          HULL_STAGE=3 bash check.sh
+      - name: Check modules 301–400
+        run: |
+          df -h /
+          HULL_STAGE=4 bash check.sh
+      - name: Check modules 401–500
+        run: |
+          df -h /
+          HULL_STAGE=5 bash check.sh
+      - name: Check modules 501–538
+        run: |
+          df -h /
+          HULL_STAGE=6 bash check.sh
+      - name: Fresh kernel replay and classification axiom audit
+        run: HULL_STAGE=replay bash check.sh
+      - name: Report runner resources
+        if: always()
+        run: df -h / && free -h

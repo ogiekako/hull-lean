@@ -12,8 +12,9 @@ test "$(git -C "$conn" rev-parse HEAD)" = "$pin"
 git -C "$conn" diff --quiet HEAD --
 cmp lean-toolchain "$conn/lean-toolchain"
 stage=${HULL_STAGE:-all}
-if [[ "$stage" == all || "$stage" == deps ]]; then
+if [[ "$stage" == all || "$stage" == deps || "$stage" == prepare ]]; then
   (cd "$conn" && lake exe cache get)
+  if [[ "$stage" == prepare ]]; then exit 0; fi
 fi
 # --replay: after compiling, replay every constant behind the listed modules through the kernel
 # (leanchecker --fresh). This also covers conn-lean, schoenflies-lean and Mathlib. The default run does it.
@@ -24,9 +25,9 @@ if [[ ${1-} == --replay ]]; then
 fi
 if ! (( $# )); then
   replay=1
-  if [[ "$stage" == all || "$stage" == deps ]]; then
+  if [[ "$stage" == all || "$stage" == deps || "$stage" == conn ]]; then
     (cd "$conn" && lake build ConnLean.Section6TM ConnLean.Section6Convex)
-    if [[ "$stage" == deps ]]; then exit 0; fi
+    if [[ "$stage" == deps || "$stage" == conn ]]; then exit 0; fi
   fi
   set -- Hull Budget Classification Area Perimeter Container Edges Faces Support Triangle Fan \
     Sweep Certificate Indexed Algebra Coordinates EdgeFormula MotionFormula Formula Prepare \
@@ -102,6 +103,7 @@ deps=$(cd "$conn" && lake env printenv LEAN_PATH)
 export LEAN_PATH="$PWD/.build:$deps"
 mkdir -p .build
 case "$stage" in
+  audit) replay=0 ;;
   all|1|2|3|4|5|6|replay) ;;
   *) echo "Invalid stage: $stage" >&2; exit 1 ;;
 esac
@@ -118,7 +120,7 @@ for module in "$@"; do
     exit 1
   fi
 done
-if [[ "$stage" != all && "$stage" != replay ]]; then exit 0; fi
+if [[ "$stage" != all && "$stage" != replay && "$stage" != audit ]]; then exit 0; fi
 if (( replay )); then
   main_mods=()
   core_mods=()
@@ -143,7 +145,7 @@ if (( replay )); then
   echo "Replay  ok"
 fi
 
-if [[ "$stage" == replay || -f .build/Per/PerTM.olean ]]; then
+if [[ "$stage" == replay || "$stage" == audit || -f .build/Per/PerTM.olean ]]; then
   printf 'import Per.PerTM\n#check Hull.classification\n#print axioms Hull.classification\n' >.build/Audit.lean
   lean .build/Audit.lean | tee .build/audit.log
   grep -F "Hull.classification' depends on axioms: [propext, Classical.choice, Quot.sound]" .build/audit.log
