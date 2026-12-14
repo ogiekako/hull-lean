@@ -19,8 +19,32 @@ jobs:
           df -h /
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
+      - name: Reserve swap space when available
+        run: |
+          if (( $(df -Pk / | awk 'NR==2 {print $4}') > 33554432 )); then
+            sudo fallocate -l 8G /hull.swap
+            sudo chmod 600 /hull.swap
+            sudo mkswap /hull.swap
+            sudo swapon /hull.swap || sudo rm -f /hull.swap
+          fi
+          free -h
+          df -h /
       - name: Fetch mathlib and build pinned conn-lean
-        run: HULL_STAGE=deps bash check.sh
+        env:
+          LEAN_NUM_THREADS: "2"
+        run: |
+          (
+            while true; do
+              date -u
+              free -h
+              df -h /
+              ps -C lean -o pid,rss,etime,comm --sort=-rss | head || true
+              sleep 60
+            done
+          ) &
+          monitor=$!
+          trap 'kill "$monitor" 2>/dev/null || true' EXIT
+          HULL_STAGE=deps bash check.sh
       - name: Check modules 1–100
         run: |
           df -h /
